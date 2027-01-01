@@ -111,6 +111,7 @@ $pdl = pdl([0.5,0.5],[256,256],[3,1]);
 pdlok("andover(0.5,256)", $pdl->toccs->andover->decode, $pdl->andover);
 
 ##-- complex types
+my $got_pow = $PDL::CCS::Config::ccsConfig{GOT_COMPLEX_POW}; ##-- needed for prod
 for my $type (cfloat, cdouble) {
   my $i = pdl($type, i());
   my $x = pdl([1,0,-2,0],[0,0,6,0],[3,4,0,5])->convert($type);
@@ -121,7 +122,7 @@ for my $type (cfloat, cdouble) {
     my ($dense, $missing) = @$_;
     my $ccs = $dense->toccs(pdl($type, $missing));
     my $lab = "$type:missing=$missing";
-    for my $ufunc (qw(sumover prodover andover orover)) {
+    for my $ufunc (qw(sumover andover orover), ($got_pow ? 'prodover' : ())) {
       ##-- older PDLs convert complex input of andover() and orover() to real
       my $in = $ufunc =~ /^(?:and|or)over$/ ? (($dense->re != 0) | ($dense->im != 0)) : $dense;
       my ($got, $want) = ($ccs->$ufunc, $in->$ufunc->convert($type));
@@ -134,7 +135,7 @@ for my $type (cfloat, cdouble) {
     pdlapprox("$lab:average:re", $got->decode->re, $want->re, 1e-4);
     pdlapprox("$lab:average:im", $got->decode->im, $want->im, 1e-4);
     pdlok("$lab:nnz", $ccs->nnz->decode, (($dense->re != 0) | ($dense->im != 0))->sumover);
-    for my $ufunc (qw(sum prod avg)) {
+    for my $ufunc (qw(sum avg), ($got_pow ? 'prod' : ())) {
       ($got, $want) = ($ccs->$ufunc, $ufunc eq 'avg' ? $dense->sum / $dense->nelem : $dense->$ufunc);
       my ($got_ri, $want_ri) = map PDL->topdl($_)->flat, $got, $want;
       my $eps = 1e-4 + 1e-5 * ($want_ri->re->abs->max + $want_ri->im->abs->max); ##-- prod() is large

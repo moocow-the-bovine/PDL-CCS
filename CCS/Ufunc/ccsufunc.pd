@@ -55,7 +55,6 @@ EOH
 ## integer types etc.
 require "../Config.pm";
 
-##-- vvpp_def() defaults to only the real types
 my @ALL_TYPES = (extra => { GenericTypes=>[ppdefs_all()] });
 
 ##======================================================================
@@ -243,7 +242,7 @@ sub ccs_accum_def {
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): prod
 ccs_accum_def('prod', 'product',
-              @ALL_TYPES,
+              ($PDL::CCS::Config::ccsConfig{GOT_COMPLEX_POW} ? @ALL_TYPES : ()),
               init_missingOut=>'if ($N() > 0) { missingOut = pow(missingVal, $N()); } else { missingOut = missingVal; }',
               tmp_init       => 'tmp = $SIZE(NnzIn) == 0 ? 1 : $nzvalsIn(NnzIn=>0);',
               tmp_addmissing =>'if (nMissing > 0) { tmp *= pow(missingVal, nMissing); }',

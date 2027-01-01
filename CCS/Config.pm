@@ -10,6 +10,7 @@ our @EXPORT_OK   = ('%ccsConfig', 'ccs_indx');
 our %EXPORT_TAGS = (config=>['%ccsConfig'], Func=>\@EXPORT, default=>\@EXPORT, all=>\@EXPORT_OK);
 
 %ccsConfig = (
+               'GOT_COMPLEX_POW' => 1,
                'INDX_CTYPE' => 'PDL_Indx',
                'INDX_FUNC' => 'indx',
                'INDX_FUNCDEF' => '*ccs_indx = \\&PDL::indx; ##-- typecasting for CCS indices (deprecated)

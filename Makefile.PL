@@ -43,6 +43,7 @@ WriteMakefile(
     %prereq,
     'ExtUtils::MakeMaker'=>0,
     'Data::Dumper' => 0,
+    'Devel::CheckLib' => '1.01', ##-- for PDL::Core::Dev::got_complex_version()
   },
   ##
   META_MERGE => {
