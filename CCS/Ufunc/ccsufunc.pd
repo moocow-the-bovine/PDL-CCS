@@ -319,6 +319,9 @@ EOMD
 ## Operations: Accumulators (Ufuncs): or
 ccs_accum_def('or', 'logical "or"',
               tmp_type       => 'signed char',
+              ##-- compare before storing as 'signed char', which would make e.g. 0.5 and 256 false
+              tmp_init       =>'if ($SIZE(NnzIn) == 0) $CROAK("called with empty nzvalsIn"); tmp = ($nzvalsIn(NnzIn=>0) != 0);',
+              tmp_reset      =>'tmp = ($nzvalsIn(NnzIn=>nnzii) != 0);',
               init_missingOut=>'missingOut = missingVal;',
               tmp_addmissing =>'if (nMissing > 0) { tmp = tmp || missingVal; }   tmp = !!tmp; /* canonicalize */',
               tmp_addval     =>'tmp = tmp || $nzvalsIn(NnzIn=>nnzii);',
@@ -336,6 +339,9 @@ EOMD
 ## Operations: Accumulators (Ufuncs): and
 ccs_accum_def('and', 'logical "and"',
               tmp_type       => 'signed char',
+              ##-- compare before storing as 'signed char', which would make e.g. 0.5 and 256 false
+              tmp_init       =>'if ($SIZE(NnzIn) == 0) $CROAK("called with empty nzvalsIn"); tmp = ($nzvalsIn(NnzIn=>0) != 0);',
+              tmp_reset      =>'tmp = ($nzvalsIn(NnzIn=>nnzii) != 0);',
               init_missingOut=>'missingOut = missingVal;',
               tmp_addmissing =>'if (nMissing > 0) { tmp = tmp && missingVal; }   tmp = !!tmp; /* canonicalize */',
               tmp_addval     =>'tmp = tmp && $nzvalsIn(NnzIn=>nnzii);',

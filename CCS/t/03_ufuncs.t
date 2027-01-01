@@ -104,4 +104,10 @@ for my $missing (0,1,255,$BAD) { ##-- *4
 my $pdl = zeroes(3,1,3);
 pdlok("sumover(empty)", $pdl->toccs->sumover->decode, $pdl->sumover);
 
+##-- orover, andover: values that are 0 if converted to a small integer type
+$pdl = pdl([0.5,0],[256,0],[3,0]);
+pdlok("orover(0.5,256)", $pdl->toccs->orover->decode, $pdl->orover);
+$pdl = pdl([0.5,0.5],[256,256],[3,1]);
+pdlok("andover(0.5,256)", $pdl->toccs->andover->decode, $pdl->andover);
+
 done_testing;
