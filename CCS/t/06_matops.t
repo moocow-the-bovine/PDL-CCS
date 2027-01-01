@@ -91,6 +91,9 @@ sub test_vcos_zdd {
   $vcos = $ccs->vcos_pzd($b->toccs);
   pdlapprox("vcos_pzd", $vcos, $vcos_want, 1e-4);
 
+  ##-- test: vcos_zdd: sparse b
+  pdlapprox("vcos_zdd:sparse:b", $ccs->vcos_zdd($b->toccs), $vcos_want, 1e-4);
+
   ##-- test: vcos_zdd: nullvec:a
   my $a0 = $a->pdl;
   (my $tmp=$a0->slice("(1),")) .= 0;
