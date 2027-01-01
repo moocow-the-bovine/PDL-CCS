@@ -5,6 +5,7 @@
 ##======================================================================
 
 use PDL::VectorValued::Dev;
+use PDL::Types qw(ppdefs_all);
 my $VERSION = '1.24.1'; ##-- update with perl-reversion from Perl::Version module
 pp_setversion($VERSION);
 
@@ -50,6 +51,7 @@ EOPM
 ## Includes / defines
 pp_addhdr(<<'EOH');
 #include <math.h> /*-- for NAN --*/
+#include <tgmath.h> /*-- conj(), creal(), cimag(), sqrt() for all types --*/
 #include "../Utils/ccsutils.h"
 EOH
 
@@ -216,25 +218,28 @@ pp_def
    Pars => ("\n    "
             .join("\n    ",
                   "$INDX acols(NnzA); avals(NnzA);", ##-- logical (M,N)~(T,D) with acols~Mi
-                  "float+ [o]vnorm(M);",             ##-- (M)~(T)
+                  "real [o]vnorm(M);",               ##-- (M)~(T)
                   ''
                 )),
+   ##-- as for PDL::Ufunc::magnover(): 'F' is last, so that it is used for integer types
+   GenericTypes => [(grep {$_ ne 'F'} map {$_->ppsym} grep {!$_->integer} PDL::Types::types()), 'F'],
    OtherPars => "PDL_Indx sizeM=>M;",
    HandleBad => 1,
    Code => q{
       broadcastloop %{
         CCS_Indx am;
-        $GENERIC(avals) av;
 
         /*-- initialize --*/
         loop (M) %{ $vnorm() = 0; %}
 
-        /*-- guts: compute vnorm[mi] = \sum_{ni=1}^N a[mi,ni]**2 --*/
+        /*-- guts: compute vnorm[mi] = \sum_{ni=1}^N |a[mi,ni]|**2 --*/
         loop (NnzA) %{
           PDL_IF_BAD(if ($ISBAD(avals())) continue;,)
           am = $acols();
-          av = $avals();
-          $vnorm(M=>am) += av * av;
+          $vnorm(M=>am) += PDL_IF_GENTYPE_REAL(
+            $avals() * $avals(),
+            creal($avals()) * creal($avals()) + cimag($avals()) * cimag($avals())
+          );
         %}
 
         /*-- finalize: set vnorm[*] = sqrt(vnorm[*]) --*/
@@ -254,6 +259,7 @@ This is basically the same thing as:
  $vnorm = ($a**2)->xchg(0,1)->sumover->sqrt;
 
 ... but should be must faster to compute for sparse index-encoded piddles.
+For complex $a(), the squared absolute values are summed, and $vnorm() is real.
 },
 
    BadDoc => q{ccs_vnorm() always clears the bad-status flag on $vnorm().},
@@ -298,6 +304,15 @@ This is basically the same thing as:
 
 Output values in $vcos() are cosine similarities in the range [-1,1],
 except for zero-magnitude vectors which will result in NaN values in $vcos().
+
+If $a() or $b() is complex, the complex conjugate of $b() is used in the dot product,
+and $vcos() is complex:
+
+ $vcos = ($a * $b->conj->slice("*1,"))->xchg(0,1)->sumover / ($anorm * $bnorm);
+
+where the magnitudes $anorm and $bnorm are computed from absolute values. The absolute
+value of $vcos() is then in the range [0,1], and its real part in the range [-1,1].
+
 If you need non-negative distances, follow this up with a:
 
  $vcos->minus(1,$vcos,1)
@@ -355,20 +370,23 @@ pp_def
                   "float+ anorm(M);",                  ##-- dense (required)
                   "float+ [o]vcos(M);",
                  )),
+   GenericTypes => [ppdefs_all()], ##-- including complex
    HandleBad => 1,
    Code => q{
      CCS_Indx an,am, bm;
-     $GENERIC(anorm) bnorm;
-     $GENERIC(nza)   av;
+     long double bnorm;
 
      broadcastloop %{
-       /*-- cache bnorm as \sum_{i=1}^N b[i]**2 --*/
+       /*-- cache bnorm as \sum_{i=1}^N |b[i]|**2 --*/
        bnorm = 0;
        loop (N) %{
          PDL_IF_BAD(if ($ISBAD(b())) continue;,)
-         bnorm += $b() * $b();
+         bnorm += PDL_IF_GENTYPE_REAL(
+           (long double)$b() * $b(),
+           creall($b()) * creall($b()) + cimagl($b()) * cimagl($b())
+         );
        %}
-       bnorm = sqrt(bnorm);
+       bnorm = sqrtl(bnorm);
        if (bnorm == 0) {
          /*-- pathological case: return all NaN --*/
          loop(M) %{ $vcos() = NAN; %}
@@ -377,18 +395,18 @@ pp_def
          /*-- guts: initialize --*/
          loop (M) %{ $vcos() = 0; %}
 
-         /*-- guts: compute \sum_{i=1}^N (a[i]*b[i]) in vcos() --*/
+         /*-- guts: compute \sum_{i=1}^N (a[i]*conj(b[i])) in vcos() --*/
          loop (NnzA) %{
            am = $ixa(Two=>0);
            an = $ixa(Two=>1);
            PDL_IF_BAD(if ($ISBAD(nza()) || $ISBAD(b(N=>an))) continue;,)
-           $vcos(M=>am) += $nza() * $b(N=>an);
+           $vcos(M=>am) += ($GENERIC(vcos))$nza() * PDL_IF_GENTYPE_REAL($b(N=>an), conj($b(N=>an)));
          %}
 
          /*-- guts: factor out vector magnitudes (Euclidean norms ||a||*||b||), cached in anorm(), bnorm --*/
          loop (M) %{
            if ($anorm() != 0) {
-             $vcos() /= ($anorm() * bnorm);
+             $vcos() /= (PDL_IF_GENTYPE_REAL($anorm(), creal($anorm())) * bnorm);
            } else {
              /*-- bogus anorm(), return NaN --*/
              $vcos() = NAN;
@@ -418,17 +436,18 @@ pp_def(
                  "anorm(M);",          ##-- (M)~(T)
                  "float+ [o]vcos(M);", ##-- (M)~(T)
                )),
+  GenericTypes => [ppdefs_all()], ##-- including complex
   HandleBad => 1,
   Code => q{
     CCS_Indx bn,bn1, alo,ahi, am,anzi;
-    $GENERIC(anorm) bnorm;
+    long double bnorm;
 
     broadcastloop %{
       /*-- guts: initialize --*/
       bnorm = 0;
       loop (M) %{ $vcos() = 0; %}
 
-      /*-- guts: compute \sum_{i=1}^N (a[i]*b[i]) in vcos(), caching bnorm as \sum_{i=1}^N b[i]**2 --*/
+      /*-- guts: compute \sum_{i=1}^N (a[i]*conj(b[i])) in vcos(), caching bnorm as \sum_{i=1}^N |b[i]|**2 --*/
       loop (NnzB) %{
         bn  = $brows();
         bn1 = bn + 1;
@@ -436,24 +455,27 @@ pp_def(
         ahi = $aptr(Nplus1=>bn1);
 
         PDL_IF_BAD(if ($ISBAD(bvals())) continue;,)
-        bnorm += $bvals() * $bvals();
+        bnorm += PDL_IF_GENTYPE_REAL(
+          (long double)$bvals() * $bvals(),
+          creall($bvals()) * creall($bvals()) + cimagl($bvals()) * cimagl($bvals())
+        );
 
         for (anzi=alo; anzi < ahi; ++anzi) {
           am = $acols(NnzA=>anzi);
           PDL_IF_BAD(if ($ISBAD(avals(NnzA=>anzi))) continue;,)
-          $vcos(M=>am)  += $avals(NnzA=>anzi) * $bvals();
+          $vcos(M=>am) += ($GENERIC(vcos))$avals(NnzA=>anzi) * PDL_IF_GENTYPE_REAL($bvals(), conj($bvals()));
         }
       %}
 
       /*-- guts: finalize: factor out vector magnitudes (Euclidean norms ||a||*||b||), cached in anorm(), bnorm --*/
-      bnorm = sqrt(bnorm);
+      bnorm = sqrtl(bnorm);
       if (bnorm == 0) {
         /*-- bogus bnorm, return all NaN --*/
         loop (M) %{ $vcos() = NAN; %}
       } else {
         loop (M) %{
           if ($anorm() != 0 PDL_IF_BAD(&& $ISGOOD(anorm()),)) {
-            $vcos() /= ($anorm() * bnorm);
+            $vcos() /= (PDL_IF_GENTYPE_REAL($anorm(), creal($anorm())) * bnorm);
           } else {
             /*-- bogus anorm(), return NaN --*/
             $vcos() = NAN;
@@ -471,6 +493,7 @@ with respect to each column $a(i,*) a sparse Harwell-Boeing row-encoded PDL $a()
 with output to a dense piddle $vcos(M).
 "Missing" values in $a() are treated as zero,
 and magnitudes for $a() are passed in the obligatory parameter $anorm().
+Complex values are treated as in L<ccs_vcos_zdd()|/ccs_vcos_zdd>.
 Usually much faster than L<ccs_vcos_zdd()|/ccs_vcos_zdd> if a CRS pointer over logical dimension (N) is available
 for $a().
 },

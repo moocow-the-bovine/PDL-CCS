@@ -114,6 +114,78 @@ sub test_vcos_zdd {
 }
 test_vcos_zdd();
 
+##-- vnorm, vcos: integer values with squares that do not fit the type
+sub test_vcos_integer {
+  my $a = pdl(long, [50000,0],[50000,1]);
+  my $b = pdl(long, [50000,50000]);
+  my $ccs = $a->toccs;
+  isok("vnorm:long:type", $ccs->vnorm(0)->type, float);
+  pdlapprox("vnorm:long", $ccs->vnorm(0)/50000, pdl([sqrt(2),1/50000]), 1e-5);
+  my $want = pdl([1,sqrt(0.5)]);
+  pdlapprox("vcos_zdd:long", $ccs->vcos_zdd($b), $want, 1e-5);
+  pdlapprox("vcos_pzd:long", $ccs->vcos_pzd($b->toccs), $want, 1e-5);
+}
+test_vcos_integer();
+
+##-- vnorm, vcos: complex types
+sub test_vcos_complex {
+  my ($type, $rtype) = @_;
+  my $i = pdl(i())->convert($type);
+  my $a = (pdl([1,2,0,-2],[3,0,0,4],[0,1,0,5]) * (1 - 2*i()))->convert($type);
+  (my $tmp = $a->slice("(1),")) += $i;
+  my $b = (pdl([1,0,2]) * (2 + i()))->convert($type);
+  ($tmp = $b->slice("(2)")) += 3*$i;
+
+  ##-- PDL::vcos() is not used here, because it does not conjugate
+  my $norm = sub { ($_[0]->re**2 + $_[0]->im**2)->sumover->sqrt };
+  my $vcos = sub {
+    my ($x, $y) = @_;
+    return ($x * ($y->re - $i * $y->im)->dummy(0))->xchg(0,1)->sumover
+      / ($norm->($x->xchg(0,1)) * $norm->($y));
+  };
+  my $check = sub {
+    my ($lab, $got, $want) = @_;
+    isok("$type:$lab:type", $got->type, $type);
+    ##-- column 2 of $a is all zero
+    ok(!$got->re->slice("(2)")->isfinite->any, "$type:$lab:nullvec");
+    ($got, $want) = map { $_->dice_axis(0, pdl(indx, 0,1,3)) } $got, $want;
+    pdlapprox("$type:$lab:re", $got->re, $want->re, 1e-5);
+    pdlapprox("$type:$lab:im", $got->im, $want->im, 1e-5);
+  };
+
+  my $ccs = $a->toccs;
+  for my $dim (0,1) {
+    my $got = $ccs->vnorm($dim);
+    isok("$type:vnorm($dim):type", $got->type, $rtype);
+    pdlapprox("$type:vnorm($dim)", $got, $norm->($dim ? $a : $a->xchg(0,1)), 1e-5);
+  }
+  my $ar = $a->re;
+  my $br = $b->re;
+  for (['complex,complex', $a, $b], ['complex,real', $a, $br], ['real,complex', $ar, $b]) {
+    my ($lab, $x, $y) = @$_;
+    $check->("vcos_zdd:$lab", $x->toccs->vcos_zdd($y), $vcos->($x, $y));
+    $check->("vcos_pzd:$lab", $x->toccs->vcos_pzd($y->toccs), $vcos->($x, $y));
+  }
+
+  ##-- a vector and itself: 1, and i() if $a has an additional phase of 90 degrees
+  my $self = $a->slice("(0),")->sever;
+  for my $got ($ccs->vcos_zdd($self), $ccs->vcos_pzd($self->toccs)) {
+    pdlapprox("$type:vcos:self:re", $got->re->slice("0"), pdl([1]), 1e-5);
+    pdlapprox("$type:vcos:self:im", $got->im->slice("0"), pdl([0]), 1e-5);
+  }
+  my $got = ($a * $i)->toccs->vcos_zdd($self);
+  pdlapprox("$type:vcos:phase:re", $got->re->slice("0"), pdl([0]), 1e-5);
+  pdlapprox("$type:vcos:phase:im", $got->im->slice("0"), pdl([1]), 1e-5);
+
+  ##-- bad values are ignored
+  my $bbad = $b->setbadif($b->xvals == 2);
+  my $b0 = $b->pdl;
+  ($tmp = $b0->slice("(2)")) .= 0;
+  $check->("vcos_zdd:bad:b", $ccs->vcos_zdd($bbad), $vcos->($a, $b0));
+}
+test_vcos_complex(cfloat, float);
+test_vcos_complex(cdouble, double);
+
 ##--------------------------------------------------------------
 ## matrix operation test (manual swap)
 
