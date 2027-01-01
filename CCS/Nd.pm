@@ -1122,9 +1122,13 @@ sub average_nz  :lvalue {
 #  return ($ccs->sumover + (-$ccs->nnz+$ccs->dim(0))*$missing) / $ccs->dim(0);
 #}
 
-sub sum   { my $z=$_[0]->missing; $_[0]->_nzvals->sum  + ($z->isgood ? ($z->sclr *  $_[0]->nmissing) : 0); }
+##-- missing value for arithmetic with nmissing(): sclr() of a complex value is a
+##   Math::Complex object, which does not work together with PDLs
+sub _zsclr { $_[0]->type->real ? $_[0]->sclr : $_[0]->squeeze }
+
+sub sum   { my $z=$_[0]->missing; $_[0]->_nzvals->sum  + ($z->isgood ? (_zsclr($z) *  $_[0]->nmissing) : 0); }
 sub dsum  { my $z=$_[0]->missing; $_[0]->_nzvals->dsum + ($z->isgood ? ($z->sclr *  $_[0]->nmissing) : 0); }
-sub prod  { my $z=$_[0]->missing; $_[0]->_nzvals->prod  * ($z->isgood ? ($z->sclr ** $_[0]->nmissing) : 1); }
+sub prod  { my $z=$_[0]->missing; $_[0]->_nzvals->prod  * ($z->isgood ? (_zsclr($z) ** $_[0]->nmissing) : 1); }
 sub dprod { my $z=$_[0]->missing; $_[0]->_nzvals->dprod * ($z->isgood ? ($z->sclr ** $_[0]->nmissing) : 1); }
 sub min   { $_[0][$VALS]->min; }
 sub max   { $_[0][$VALS]->max; }
@@ -1139,7 +1143,7 @@ sub all { $_[0][$VALS]->all; }
 
 sub avg   {
   my $z=$_[0]->missing;
-  return ($_[0]->_nzvals->sum + ($_[0]->nelem-$_[0]->_nnz)*$z->sclr) / $_[0]->nelem;
+  return ($_[0]->_nzvals->sum + ($_[0]->nelem-$_[0]->_nnz)*_zsclr($z)) / $_[0]->nelem;
 }
 sub avg_nz   { $_[0]->_nzvals->avg; }
 

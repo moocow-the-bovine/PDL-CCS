@@ -5,6 +5,7 @@
 ##======================================================================
 
 use PDL::VectorValued::Dev;
+use PDL::Types qw(ppdefs_all);
 my $VERSION = '1.24.1'; ##-- update with perl-reversion from Perl::Version module
 pp_setversion($VERSION);
 
@@ -93,6 +94,7 @@ pp_def
                   'zc(O);',                                       ## zc(O)
                   '[o]c(O,N)',                                    ## c(O,N) (O~z, N~x)
                   '')),
+   GenericTypes => [ppdefs_all()], ##-- including complex
    HandleBad => 1,
 
    OtherPars => "PDL_Indx sizeN;",
@@ -168,6 +170,7 @@ pp_def
        $SIZE(N) = $COMP(sizeN);
    },
 
+   GenericTypes => [ppdefs_all()], ##-- including complex
    HandleBad => 1,
    Code => q{
      broadcastloop %{

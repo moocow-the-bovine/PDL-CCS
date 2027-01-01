@@ -259,4 +259,29 @@ my $z = ones(1, 3);
 pdlok('u*z all missing', ($u->toccs * $z->toccs)->decode, ($u * $z));
 pdlok('z*u all missing', ($z->toccs * $u->toccs)->decode, ($z * $u));
 
+##-- complex types
+for my $type (cfloat, cdouble) {
+  my $x = (pdl([1,0,-2,0],[0,0,0,0],[3,4,0,5]) * (1 - 2*i()))->convert($type);
+  my $y = ((sequence(2,4) - 3) * (2 + i()))->convert($type);
+  my $x1 = $x->pdl;
+  $x1->where($x==0) .= 1 + i();
+  for ([$x,$y,0], [$x,$y->re,0], [$x->re,$y,0], [$x1,$y,1+i()]) {
+    my ($dense, $b, $missing) = @$_;
+    my $ccs  = $dense->toccs(pdl($dense->type, $missing));
+    my $want = $dense x $b;
+    my $lab = "matmult:".$dense->type." x ".$b->type.":missing=$missing";
+    my %got = (sdd => $ccs->matmult2d_sdd($b));
+    if (!$missing) {
+      $got{zdd}    = $ccs->matmult2d_zdd($b);
+      $got{dense}  = ($ccs x $b)->decode;
+      $got{sparse} = ($ccs x $b->toccs)->decode;
+    }
+    for (sort keys %got) {
+      isok("$lab:$_:type", $got{$_}->type, $want->type);
+      pdlapprox("$lab:$_:re", $got{$_}->re, $want->re, 1e-4);
+      pdlapprox("$lab:$_:im", $got{$_}->im, $want->im, 1e-4);
+    }
+  }
+}
+
 done_testing;
