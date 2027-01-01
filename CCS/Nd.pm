@@ -1901,7 +1901,7 @@ sub vcos_zdd {
   my $b = shift;
 
   ##-- ensure $b dense, $a physically indexed ccs
-  $b = todense($b) if (!UNIVERSAL::isa($b,__PACKAGE__));
+  $b = todense($b) if (UNIVERSAL::isa($b,__PACKAGE__));
   $a = $a->to_physically_indexed();
 
   ##-- guts
