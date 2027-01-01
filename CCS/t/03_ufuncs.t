@@ -136,8 +136,10 @@ for my $type (cfloat, cdouble) {
     pdlok("$lab:nnz", $ccs->nnz->decode, (($dense->re != 0) | ($dense->im != 0))->sumover);
     for my $ufunc (qw(sum prod avg)) {
       ($got, $want) = ($ccs->$ufunc, $ufunc eq 'avg' ? $dense->sum / $dense->nelem : $dense->$ufunc);
-      pdlapprox("$lab:$ufunc:re", PDL->topdl($got)->re->flat, PDL->topdl($want)->re->flat, 1e-2);
-      pdlapprox("$lab:$ufunc:im", PDL->topdl($got)->im->flat, PDL->topdl($want)->im->flat, 1e-2);
+      my ($got_ri, $want_ri) = map PDL->topdl($_)->flat, $got, $want;
+      my $eps = 1e-4 + 1e-5 * ($want_ri->re->abs->max + $want_ri->im->abs->max); ##-- prod() is large
+      pdlapprox("$lab:$ufunc:re", $got_ri->re, $want_ri->re, $eps);
+      pdlapprox("$lab:$ufunc:im", $got_ri->im, $want_ri->im, $eps);
     }
   }
 }
