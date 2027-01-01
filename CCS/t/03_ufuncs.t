@@ -104,4 +104,48 @@ for my $missing (0,1,255,$BAD) { ##-- *4
 my $pdl = zeroes(3,1,3);
 pdlok("sumover(empty)", $pdl->toccs->sumover->decode, $pdl->sumover);
 
+##-- orover, andover: values that are 0 if converted to a small integer type
+$pdl = pdl([0.5,0],[256,0],[3,0]);
+pdlok("orover(0.5,256)", $pdl->toccs->orover->decode, $pdl->orover);
+$pdl = pdl([0.5,0.5],[256,256],[3,1]);
+pdlok("andover(0.5,256)", $pdl->toccs->andover->decode, $pdl->andover);
+
+##-- complex types
+my $got_pow = $PDL::CCS::Config::ccsConfig{GOT_COMPLEX_POW}; ##-- needed for prod
+for my $type (cfloat, cdouble) {
+  my $i = pdl($type, i());
+  my $x = pdl([1,0,-2,0],[0,0,6,0],[3,4,0,5])->convert($type);
+  $x   *= 1 - 2*$i;
+  (my $tmp = $x->slice("(2),(0)")) .= $i; ##-- real part is 0
+  (my $nonzero = $x->pdl)->where($x==0) .= 1 + $i;
+  for ([$x,0], [$nonzero, 1 + $i]) {
+    my ($dense, $missing) = @$_;
+    my $ccs = $dense->toccs(pdl($type, $missing));
+    my $lab = "$type:missing=$missing";
+    for my $ufunc (qw(sumover andover orover), ($got_pow ? 'prodover' : ())) {
+      ##-- older PDLs convert complex input of andover() and orover() to real
+      my $in = $ufunc =~ /^(?:and|or)over$/ ? (($dense->re != 0) | ($dense->im != 0)) : $dense;
+      my ($got, $want) = ($ccs->$ufunc, $in->$ufunc->convert($type));
+      isok("$lab:$ufunc:type", $got->type, $type);
+      pdlapprox("$lab:$ufunc:re", $got->decode->re, $want->re, 1e-4);
+      pdlapprox("$lab:$ufunc:im", $got->decode->im, $want->im, 1e-4);
+    }
+    ##-- PDL::average() only uses the real part
+    my ($got, $want) = ($ccs->average, $dense->sumover / $dense->dim(0));
+    pdlapprox("$lab:average:re", $got->decode->re, $want->re, 1e-4);
+    pdlapprox("$lab:average:im", $got->decode->im, $want->im, 1e-4);
+    pdlok("$lab:nnz", $ccs->nnz->decode, (($dense->re != 0) | ($dense->im != 0))->sumover);
+    for my $ufunc (qw(sum avg), ($got_pow ? 'prod' : ())) {
+      ($got, $want) = ($ccs->$ufunc, $ufunc eq 'avg' ? $dense->sum / $dense->nelem : $dense->$ufunc);
+      my ($got_ri, $want_ri) = map PDL->topdl($_)->flat, $got, $want;
+      my $eps = 1e-4 + 1e-5 * ($want_ri->re->abs->max + $want_ri->im->abs->max); ##-- prod() is large
+      pdlapprox("$lab:$ufunc:re", $got_ri->re, $want_ri->re, $eps);
+      pdlapprox("$lab:$ufunc:im", $got_ri->im, $want_ri->im, $eps);
+    }
+  }
+}
+##-- real part is 0
+pdlok("cdouble:orover:imaginary", ((identity(3)*i())->toccs->orover->decode), ones(3));
+pdlok("cdouble:PDL::nnz:imaginary", PDL::nnz(ones(3)*i()), 3);
+
 done_testing;

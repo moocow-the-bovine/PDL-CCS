@@ -5,6 +5,7 @@
 ##======================================================================
 
 use PDL::VectorValued::Dev;
+use PDL::Types qw(ppdefs_all);
 my $VERSION = '1.24.1'; ##-- update with perl-reversion from Perl::Version module
 pp_setversion($VERSION);
 
@@ -40,7 +41,7 @@ EOPM
 ## Includes / defines
 pp_addhdr(<<'EOH');
 
-#include <math.h>
+#include <tgmath.h> /*-- pow() for complex types --*/
 #include "../Utils/ccsutils.h"
 
 #ifndef INFINITY
@@ -53,6 +54,8 @@ EOH
 ##------------------------------------------------------
 ## integer types etc.
 require "../Config.pm";
+
+my @ALL_TYPES = (extra => { GenericTypes=>[ppdefs_all()] });
 
 ##======================================================================
 ## C Utilities
@@ -239,6 +242,7 @@ sub ccs_accum_def {
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): prod
 ccs_accum_def('prod', 'product',
+              ($PDL::CCS::Config::ccsConfig{GOT_COMPLEX_POW} ? @ALL_TYPES : ()),
               init_missingOut=>'if ($N() > 0) { missingOut = pow(missingVal, $N()); } else { missingOut = missingVal; }',
               tmp_init       => 'tmp = $SIZE(NnzIn) == 0 ? 1 : $nzvalsIn(NnzIn=>0);',
               tmp_addmissing =>'if (nMissing > 0) { tmp *= pow(missingVal, nMissing); }',
@@ -279,6 +283,7 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): sum
 ccs_accum_def('sum', 'sum',
+              @ALL_TYPES,
               init_missingOut=>'if ($N() > 0) { missingOut = $N() * missingVal; } else { missingOut = missingVal; }',
               tmp_init       => 'tmp = $SIZE(NnzIn) == 0 ? 0 : $nzvalsIn(NnzIn=>0);',
               tmp_addmissing =>'if (nMissing > 0) { tmp += nMissing * missingVal; }',
@@ -318,7 +323,11 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): or
 ccs_accum_def('or', 'logical "or"',
+              @ALL_TYPES,
               tmp_type       => 'signed char',
+              ##-- compare before storing as 'signed char', which would make e.g. 0.5, 256, and i() false
+              tmp_init       =>'if ($SIZE(NnzIn) == 0) $CROAK("called with empty nzvalsIn"); tmp = ($nzvalsIn(NnzIn=>0) != 0);',
+              tmp_reset      =>'tmp = ($nzvalsIn(NnzIn=>nnzii) != 0);',
               init_missingOut=>'missingOut = missingVal;',
               tmp_addmissing =>'if (nMissing > 0) { tmp = tmp || missingVal; }   tmp = !!tmp; /* canonicalize */',
               tmp_addval     =>'tmp = tmp || $nzvalsIn(NnzIn=>nnzii);',
@@ -335,7 +344,11 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): and
 ccs_accum_def('and', 'logical "and"',
+              @ALL_TYPES,
               tmp_type       => 'signed char',
+              ##-- compare before storing as 'signed char', which would make e.g. 0.5, 256, and i() false
+              tmp_init       =>'if ($SIZE(NnzIn) == 0) $CROAK("called with empty nzvalsIn"); tmp = ($nzvalsIn(NnzIn=>0) != 0);',
+              tmp_reset      =>'tmp = ($nzvalsIn(NnzIn=>nnzii) != 0);',
               init_missingOut=>'missingOut = missingVal;',
               tmp_addmissing =>'if (nMissing > 0) { tmp = tmp && missingVal; }   tmp = !!tmp; /* canonicalize */',
               tmp_addval     =>'tmp = tmp && $nzvalsIn(NnzIn=>nnzii);',
@@ -453,6 +466,7 @@ EOMD
 ## Operations: Accumulators (Ufuncs): nbad
 require PDL::Bad;
 ccs_accum_def('nbad', 'number of bad values',
+              @ALL_TYPES,
               out_type       =>'indx',
               #
               #init_missingOut=>'missingOut=$N();',
@@ -483,6 +497,7 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): ngood
 ccs_accum_def('ngood', 'number of good values',
+              @ALL_TYPES,
               out_type       =>'indx',
               max_type_perl  =>'indx', #$PDL::CCS::Config::ccsConfig{INT_TYPE_MAX_IONAME},
               init_missingOut=>'missingOut=missingVal;', ##-- not really right, but compatible
@@ -512,6 +527,7 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): nnz
 ccs_accum_def('nnz', 'number of non-zero values',
+              @ALL_TYPES,
               out_type       =>'indx',
               init_missingOut=>'missingOut=missingVal;', ##-- not really right, but compatible
               tmp_addmissing =>'if (nMissing > 0 && missingVal != 0) { tmp += nMissing; }',
@@ -531,6 +547,7 @@ EOMD
 ##--------------------------------------------------------------
 ## Operations: Accumulators (Ufuncs): average
 ccs_accum_def('average', 'average',
+              @ALL_TYPES,
               decls => 'PDL_Indx ntmp;',
               out_type => 'float+',
               init_missingOut=>'if ($N() > 0) { missingOut=missingVal; } else { missingOut=INFINITY; }',

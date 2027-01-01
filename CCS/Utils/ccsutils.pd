@@ -5,6 +5,7 @@
 ##======================================================================
 
 use PDL::VectorValued::Dev;
+use PDL::Types qw(ppdefs_all);
 my $VERSION = '1.24.1'; ##-- update with perl-reversion from Perl::Version module
 pp_setversion($VERSION);
 
@@ -82,6 +83,7 @@ EOPM
 pp_def(
   'nnz',
   Pars => "a(N); $INDX\ [o]nnz()",
+  GenericTypes => [ppdefs_all()], ##-- including complex
   HandleBad => 1,
   Code => q{
     broadcastloop %{

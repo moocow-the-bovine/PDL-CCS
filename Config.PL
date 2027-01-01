@@ -54,6 +54,11 @@ if (version->parse($PDL::VERSION) >= version->parse("2.037")) {
   $cconfig{INT_TYPE_MAX_IONAME} = 'ccs_indx';
 }
 
+##-- is there a complex pow() for <tgmath.h> to use? (not on all platforms)
+require PDL::Core::Dev;
+$cconfig{GOT_COMPLEX_POW} = PDL::Core::Dev::got_complex_version('pow', 2) ? 1 : 0;
+print "got_complex_version(pow, 2): $cconfig{GOT_COMPLEX_POW}\n";
+
 ##-- save cache file
 open(CONFIGPM,">./CCS/Config.pm")
   or die("$0: failed to open ./CCS/Config.pm for writing: $!");
